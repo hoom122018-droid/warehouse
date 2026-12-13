@@ -4,6 +4,13 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>مستودع الصانبي ابو تيم</title>
+<!-- PWA: أيقونة التطبيق عند التثبيت من كروم -->
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" type="image/png" href="favicon.png">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<meta name="theme-color" content="#072436">
+<meta name="mobile-web-app-capable" content="yes">
+<script>if('serviceWorker' in navigator&&(location.protocol==='https:'||location.hostname==='localhost')){window.addEventListener('load',function(){navigator.serviceWorker.register('sw.js').catch(function(){});});}</script>
 <script>
 // ══ THEME INIT — قبل أي render ══
 (function(){try{var t=localStorage.getItem('wh-theme')||'dark';if(t==='royal'){t='dark';}if(t!=='dark')document.documentElement.setAttribute('data-theme',t);}catch(e){}})();
@@ -422,6 +429,29 @@ tbody tr:hover td:first-child{box-shadow:inset 3px 0 0 var(--blue)}
 .cmp-code-box:focus{outline:none;border-color:var(--blue);box-shadow:var(--ring)}
 .cmp-box-wrap{position:relative}
 .cmp-box-n{position:absolute;top:50%;right:9px;transform:translateY(-50%);width:19px;height:19px;border-radius:50%;background:var(--blue-bg);color:var(--blue-l);font-size:10px;font-weight:700;display:flex;align-items:center;justify-content:center;pointer-events:none}
+
+/* ══ Smart pager + Work-orders upgrade ══ */
+.pagination{flex-wrap:wrap;gap:10px}
+.page-controls{flex-wrap:wrap;align-items:center;justify-content:center}
+.page-ellipsis{padding:5px 4px;color:var(--text3);font-size:12px}
+.page-btn:disabled{opacity:.4;cursor:default}
+.page-jump{display:inline-flex;align-items:center;gap:6px;margin-inline-start:8px;font-size:12px;color:var(--text3)}
+.page-jump input{width:70px;padding:5px 8px;font-size:12px;border-radius:var(--radius);border:1px solid var(--border2);background:var(--bg3);color:var(--text);text-align:center;font-family:inherit}
+.wo-chips{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:14px}
+.wo-chip{display:flex;flex-direction:column;align-items:center;justify-content:center;min-width:110px;padding:10px 16px;border-radius:var(--radius);border:1px solid var(--border2);background:var(--bg2);cursor:pointer;transition:.15s;font-family:inherit;color:var(--text)}
+.wo-chip:hover{background:var(--bg3)}
+.wo-chip.active{border-color:var(--blue);background:var(--blue-bg);box-shadow:var(--ring)}
+.wo-chip .n{font-size:20px;font-weight:700;line-height:1.2}
+.wo-chip .l{font-size:11px;color:var(--text3)}
+.wo-sum{display:flex;gap:10px;flex-wrap:wrap;margin-bottom:14px}
+.wo-sum>div{flex:1;min-width:150px;padding:12px 16px;border-radius:var(--radius);background:var(--bg2);border:1px solid var(--border2)}
+.wo-sum .l{font-size:11px;color:var(--text3)}
+.wo-sum .v{font-size:20px;font-weight:700;margin-top:2px}
+.wo-prog{display:flex;align-items:center;gap:8px;min-width:150px}
+.wo-prog-bar{flex:1;height:8px;border-radius:99px;background:var(--bg4);overflow:hidden}
+.wo-prog-bar>i{display:block;height:100%;border-radius:99px;transition:width .3s}
+.wo-prog-pct{font-size:12px;font-weight:700;min-width:38px;text-align:left}
+.wo-sort-sel{max-width:170px}
 </style>
 </head>
 <body>
@@ -1668,14 +1698,30 @@ tbody tr:hover td:first-child{box-shadow:inset 3px 0 0 var(--blue)}
           <button class="btn btn-danger" onclick="clearWoForm()">✕ مسح الكل</button>
         </div>
       </div>
+      <div class="wo-sum" id="wo-sum"></div>
+      <div class="wo-chips" id="wo-chips"></div>
       <div class="table-wrap">
         <div class="table-toolbar">
           <div class="search-wrap">
             <span class="search-icon">🔎</span>
-            <input type="text" placeholder="بحث برقم أمر العمل أو الوصف..." id="wo-search" oninput="renderWorkOrdersTable()">
+            <input type="text" placeholder="بحث برقم أمر العمل / الوصف / كود أو اسم مادة..." id="wo-search" oninput="_woDebounced()">
           </div>
           <input type="date" id="wo-date-filter" class="filter-select" onchange="renderWorkOrdersTable()" title="تصفية بالتاريخ" style="max-width:160px">
-          <button class="btn btn-sm" onclick="document.getElementById('wo-date-filter').value='';renderWorkOrdersTable()" title="مسح فلتر التاريخ">✕ التاريخ</button>
+          <button class="btn btn-sm" onclick="document.getElementById('wo-date-filter').value='';_woPage=1;renderWorkOrdersTable()" title="مسح فلتر التاريخ">✕ التاريخ</button>
+          <select id="wo-sort" class="filter-select wo-sort-sel" onchange="_woPage=1;renderWorkOrdersTable()" title="الترتيب">
+            <option value="newest">الأحدث أولاً</option>
+            <option value="oldest">الأقدم أولاً</option>
+            <option value="pct-asc">الأقل إنجازاً</option>
+            <option value="pct-desc">الأعلى إنجازاً</option>
+            <option value="qty-desc">الأكبر كمية</option>
+            <option value="wo-asc">رقم أمر العمل ↑</option>
+            <option value="wo-desc">رقم أمر العمل ↓</option>
+          </select>
+          <select id="wo-pp" class="filter-select" onchange="_woPage=1;renderWorkOrdersTable()" title="عدد الصفوف" style="max-width:110px">
+            <option value="20">20 / صفحة</option>
+            <option value="50">50 / صفحة</option>
+            <option value="100">100 / صفحة</option>
+          </select>
           <button class="btn btn-sm" onclick="exportWoReport()">📊 تصدير Excel</button>
           <button class="btn btn-sm" onclick="exportWoPDF()">📄 PDF</button>
           <button class="btn btn-sm" onclick="printWoReport()">🖨 طباعة</button>
@@ -1683,7 +1729,7 @@ tbody tr:hover td:first-child{box-shadow:inset 3px 0 0 var(--blue)}
         <table>
           <thead><tr>
             <th>رقم أمر العمل</th><th>الوصف</th><th>التاريخ</th>
-            <th>عدد المواد</th><th>المستخدم</th><th>إجراءات</th>
+            <th>عدد المواد</th><th>الكمية المخططة</th><th>الإنجاز (المصروف من المخطط)</th><th>المستخدم</th><th>إجراءات</th>
           </tr></thead>
           <tbody id="wo-tbody"></tbody>
         </table>
@@ -1770,6 +1816,8 @@ tbody tr:hover td:first-child{box-shadow:inset 3px 0 0 var(--blue)}
             سجل الطلبات الخارجية
           </span>
           <div style="display:flex;gap:8px">
+            <button class="btn btn-sm" id="inv-audit-btn" style="display:none" onclick="openInvAudit()">🧮 فحص سلامة المخزون</button>
+            <button class="btn btn-sm" id="ext-dup-btn" style="display:none" onclick="openExtDupScan()">🔍 فحص الاستلام المكرر</button>
             <button class="ext-tab active" data-et="current" id="ext-tab-current" onclick="switchExtTab('current')">🟠 الطلبات الحالية <span class="ext-tab-count" id="ext-count-current">(0)</span></button>
             <button class="ext-tab" data-et="completed" id="ext-tab-completed" onclick="switchExtTab('completed')">🟢 الطلبات المستلمة <span class="ext-tab-count" id="ext-count-completed">(0)</span></button>
           </div>
@@ -3705,6 +3753,26 @@ async function loadSavedData() {
     _isInitialLoad = false;
   }
 }
+
+// ── Smart pager: « ‹ 1 … 5 6 [7] 8 9 … 40 › » + انتقال لصفحة ──
+function _pagerHTML(cur, pages, fn){
+  if(pages <= 1) return '';
+  const btn = (l,p,act,dis) => '<button class="page-btn'+(act?' active':'')+'"'+(dis?' disabled':' onclick="'+fn+'('+p+')"')+'>'+l+'</button>';
+  const set = new Set([1,pages,cur-2,cur-1,cur,cur+1,cur+2]);
+  const arr = [...set].filter(p=>p>=1&&p<=pages).sort((a,b)=>a-b);
+  let h = btn('«',1,false,cur===1) + btn('‹',cur-1,false,cur===1);
+  let prev = 0;
+  arr.forEach(p=>{ if(prev && p-prev>1) h += '<span class="page-ellipsis">…</span>'; h += btn(p,p,p===cur,false); prev = p; });
+  h += btn('›',cur+1,false,cur===pages) + btn('»',pages,false,cur===pages);
+  if(pages > 7) h += '<span class="page-jump">اذهب لصفحة <input type="number" min="1" max="'+pages+'" placeholder="'+cur+'/'+pages+'" onkeydown="if(event.key===\'Enter\'){_pagerJump(this,'+pages+',\''+fn+'\')}"></span>';
+  return h;
+}
+function _pagerJump(el, pages, fn){
+  const v = Math.min(pages, Math.max(1, parseInt(el.value)||1));
+  window[fn](v);
+}
+function _stockGo(p){ stockPage = p; renderStock(); }
+function _custGo(p){ _custodyPage = p; renderCustodyTable(); }
 
 // ── Navigation ──
 let currentPage = 'dashboard';
@@ -5707,12 +5775,13 @@ function generateReturnDispatchPDF(records, woName, serial) {
 // عدّاد تصاعدي بحت: الرقم لا يقل أبداً ولا يُعاد استخدام رقم محذوف.
 // HWM = أعلى رقم مُصدَر محفوظ في localStorage لكل بادئة (حماية إضافية للوضع بدون Firebase).
 function _serialHWMKey(prefix){ return '_serialHWM_'+prefix; }
-function _getSerialHWM(prefix){ return parseInt(localStorage.getItem(_serialHWMKey(prefix))||'0')||0; }
+function _getSerialHWM(prefix){ const v=parseInt(localStorage.getItem(_serialHWMKey(prefix))||'0')||0; return v>=1e8?0:v; } // 🛡️ قيم ≥1e8 هي طوابع زمنية وليست أرقام سندات
 function _bumpSerialHWM(prefix, n){ if(n > _getSerialHWM(prefix)) try{ localStorage.setItem(_serialHWMKey(prefix), String(n)); }catch(e){} }
 async function _getNextSerial(prefix) {
   // أمثلة: prefix='RCV' → 'RCV-0001', prefix='DSP' → 'DSP-0001'
-  const localArr = prefix==='RCV' ? DB.receives : prefix==='DSP' ? DB.dispatches : prefix==='RRCV' ? DB.returnReceives : prefix==='RDSP' ? DB.returnDispatches : prefix==='CST' ? (DB.custodies||[]) : DB.returnDispatches;
-  const _maxExisting = () => localArr.reduce((mx,r)=>{const n=parseInt(String(r.id||'').split('-').pop())||0;return n>mx?n:mx;},0);
+  const localArr = prefix==='RCV' ? DB.receives : prefix==='DSP' ? DB.dispatches : prefix==='RRCV' ? DB.returnReceives : prefix==='RDSP' ? DB.returnDispatches : prefix==='CST' ? (DB.custodies||[]) : prefix==='EXT' ? (DB.extRequests||[]) : prefix==='RCV-EXT' ? (DB.receives||[]).filter(x=>String(x.id||'').startsWith('RCV-EXT-')) : DB.returnDispatches;
+  // 🛡️ يتجاهل: (أ) أرقام ≥1e8 (طوابع زمنية مثل DSP-WT-...-1765...) كانت ترفع العدّاد لأرقام ضخمة، (ب) سندات RCV-EXT- لا تدخل في عدّاد RCV
+  const _maxExisting = () => localArr.reduce((mx,r)=>{const idS=String(r.id||'');if(prefix==='RCV'&&idS.startsWith('RCV-EXT-'))return mx;const n=parseInt(idS.split('-').pop())||0;return (n<1e8&&n>mx)?n:mx;},0);
   const _fallback = () => {
     const next = Math.max(_getSerialHWM(prefix), _maxExisting()) + 1;
     _bumpSerialHWM(prefix, next);
@@ -5727,7 +5796,7 @@ async function _getNextSerial(prefix) {
       (current) => {
         // العدّاد لا يقل أبداً عن أعلى رقم مُصدَر أو موجود — يمنع إعادة استخدام رقم محذوف
         const floor = Math.max(_getSerialHWM(prefix), _maxExisting());
-        return Math.max((current===null?0:current), floor) + 1;
+        return Math.max((current===null||current>=1e8?0:current), floor) + 1; // current≥1e8 = عدّاد تضخّم بسبب طابع زمني → يُصحَّح ذاتياً
       },
       (error, committed, snapshot) => {
         if (error || !committed) {
@@ -6165,12 +6234,7 @@ function renderStock(){
   document.getElementById('stock-info').textContent=`عرض ${slice.length} من ${total} صنف`;
   const pc=document.getElementById('stock-pages');
   pc.innerHTML='';
-  for(let p=1;p<=pages;p++){
-    const b=document.createElement('button');
-    b.className='page-btn'+(p===stockPage?' active':'');
-    b.textContent=p; b.onclick=()=>{stockPage=p;renderStock();};
-    pc.appendChild(b);
-  }
+  pc.innerHTML=_pagerHTML(stockPage,pages,'_stockGo');
 }
 
 // ── Low Stock Page ──
@@ -8903,7 +8967,7 @@ function renderCustodyTable(){
   const pg=document.getElementById('cust-pagination');
   if(pages<=1){pg.innerHTML='';return;}
   let btns=`<span class="page-info">إجمالي ${total} عهدة</span><div class="page-controls">`;
-  for(let p=1;p<=pages;p++) btns+=`<button class="page-btn${p===_custodyPage?' active':''}" onclick="_custodyPage=${p};renderCustodyTable()">${p}</button>`;
+  btns+=_pagerHTML(_custodyPage,pages,'_custGo');
   pg.innerHTML=btns+'</div>';
 }
 
@@ -11751,7 +11815,7 @@ function clearExtForm() {
   initExtRequestForm();
 }
 
-function saveExtRequest() {
+async function saveExtRequest() {
   if(!currentUser){toast('يجب تسجيل الدخول أولاً','error');return;}
   if(currentUser.role === 'viewer'){toast('ليس لديك صلاحية حفظ طلب خارجي','error');return;}
   const company=document.getElementById('ext-company').value.trim();
@@ -11759,7 +11823,7 @@ function saveExtRequest() {
   const validWOs=_extWorkOrders.filter(w=>w.items.length>0);
   if(!validWOs.length){toast('يجب إضافة مادة واحدة على الأقل','error');return;}
   const now=new Date().toISOString();
-  const id=_extEditId||('EXT-'+Date.now());
+  const id=_extEditId||(await _getNextSerial('EXT'));
   const req={
     id, company,
     date:    document.getElementById('ext-date').value,
@@ -11826,6 +11890,7 @@ function switchExtTab(t){
 
 function renderExtRequests(filter='') {
   const tbody=document.getElementById('ext-requests-tbody'); if(!tbody)return;
+  { ['ext-dup-btn','inv-audit-btn'].forEach(id=>{const _db=document.getElementById(id); if(_db)_db.style.display=(currentUser&&currentUser.role==='admin')?'':'none';}); }
   const all=(DB.extRequests||[]).slice().sort((a,b)=>{
     const dc=String(b.date||'').localeCompare(String(a.date||''));
     return dc!==0?dc:String(b.createdAt||'').localeCompare(String(a.createdAt||''));
@@ -12023,81 +12088,279 @@ function openReceiveExtModal(reqId, woIndex) {
   document.body.appendChild(overlay);
 }
 
-function confirmReceiveExt(reqId,woIndex,btn) {
+let _extRcvBusy=false;
+async function confirmReceiveExt(reqId,woIndex,btn) {
+  if(_extRcvBusy) return;            // 🛡️ منع الضغط المزدوج
+  _extRcvBusy=true;
+  const BTN_TXT='✅ تأكيد الاستلام وإدخال المخزون';
+  const done=()=>{_extRcvBusy=false;};
+  const resetBtn=()=>{btn.disabled=false;btn.textContent=BTN_TXT;done();};
   btn.disabled=true;btn.textContent='...جاري الحفظ';
-  const r=(DB.extRequests||[]).find(x=>x.id===reqId);
-  if(!r){btn.disabled=false;return;}
-  const wo=(r.workOrders||[])[woIndex];if(!wo){btn.disabled=false;return;}
-  const receivedData=JSON.parse(JSON.stringify(r.receivedData||{}));
-  const date=new Date().toISOString().slice(0,10);
-  const user=currentUser?currentUser.fullname:'—';
-  const newReceives=[];let anyReceived=false;
-  let woTotalQty=0,woTotalRecv=0;
+  try{
+    const r=(DB.extRequests||[]).find(x=>x.id===reqId);
+    if(!r){resetBtn();return;}
+    const wo=(r.workOrders||[])[woIndex];if(!wo){resetBtn();return;}
+    const toArr=x=>Array.isArray(x)?x:Object.values(x||{});
+    const date=new Date().toISOString().slice(0,10);
+    const user=currentUser?currentUser.fullname:'—';
 
-  (wo.items||[]).forEach((it,ii)=>{
-    const key=woIndex+'_'+ii;
-    woTotalQty+=it.qty;
-    const qty=parseFloat(document.getElementById('ext-rcv-'+key)?.value)||0;
-    const prev=receivedData[key]||0;
-    receivedData[key]=prev+qty;
-    woTotalRecv+=receivedData[key];
-    if(qty>0){
-      anyReceived=true;
+    // الكميات المدخلة
+    const wanted={};let anyReceived=false;
+    (wo.items||[]).forEach((it,ii)=>{
+      const key=woIndex+'_'+ii;
+      let q=parseFloat(document.getElementById('ext-rcv-'+key)?.value)||0;
+      if(q<0)q=0;
+      wanted[key]=q;if(q>0)anyReceived=true;
+    });
+    if(!anyReceived){toast('لم تُدخل أي كمية','error');resetBtn();return;}
+
+    // الحجز: يتحقق من المتبقي الفعلي ويحدّث receivedData/status (على Firebase وعلى النسخة المحلية)
+    let conflict=false;
+    const apply=(cur)=>{
+      conflict=false;
+      const rd=Object.assign({},cur.receivedData||{});
+      const w=toArr(cur.workOrders)[woIndex];
+      if(!w){conflict=true;return null;}
+      toArr(w.items).forEach((it,ii)=>{
+        const key=woIndex+'_'+ii;const q=wanted[key]||0;if(q<=0)return;
+        const rem=(parseFloat(it.qty)||0)-(parseFloat(rd[key])||0);
+        if(q>rem+1e-9)conflict=true;else rd[key]=(parseFloat(rd[key])||0)+q;
+      });
+      if(conflict)return null;
+      const tot=toArr(cur.workOrders).reduce((a,x)=>a+toArr(x.items).reduce((b,it)=>b+(parseFloat(it.qty)||0),0),0);
+      const rcv=Object.values(rd).reduce((a,v)=>a+(parseFloat(v)||0),0);
+      return {receivedData:rd,status:rcv>=tot?'completed':'partial'};
+    };
+    const refreshFrom=(val)=>{ if(val){r.receivedData=val.receivedData||{};r.status=val.status||r.status;} };
+
+    const useFB=!!(firebaseDB && initialSyncCompleted && r._fbKey);
+    if(useFB){
+      const ref=firebaseDB.ref('erpdata/extRequests/'+r._fbKey);
+      try{await ref.get();}catch(e){}   // يجلب آخر نسخة من السيرفر قبل الحجز
+      const res=await ref.transaction(cur=>{
+        if(!cur)return;                  // لا شيء على السيرفر → إلغاء
+        const out=apply(cur);
+        if(!out)return;                  // كمية أكبر من المتبقي الفعلي → إلغاء
+        cur.receivedData=out.receivedData;cur.status=out.status;return cur;
+      },undefined,false);
+      if(!res.committed){
+        refreshFrom(res.snapshot&&res.snapshot.val());
+        toast(conflict?'⚠️ تم استلام هذا الطلب (أو جزء منه) من جهاز/صفحة أخرى — تم تحديث الأرقام، راجعها وأعد المحاولة':'تعذّر حفظ الاستلام، حدّث الصفحة وحاول مرة أخرى','error');
+        document.querySelector('.modal-overlay[style*="10000"]')?.remove();
+        renderExtRequests();resetBtn();return;
+      }
+      refreshFrom(res.snapshot.val());
+    } else {
+      const out=apply(r);
+      if(!out){toast('⚠️ الكمية أكبر من المتبقي — حدّث الصفحة','error');document.querySelector('.modal-overlay[style*="10000"]')?.remove();renderExtRequests();resetBtn();return;}
+      r.receivedData=out.receivedData;r.status=out.status;
+    }
+
+    // الحجز نجح → أنشئ سندات الاستلام (أرقام قصيرة متسلسلة)
+    const newReceives=[];
+    const serialRef=/^EXT-\d{1,7}$/.test(String(reqId))?String(reqId):'EXT-'+reqId;
+    for(let ii=0;ii<(wo.items||[]).length;ii++){
+      const it=wo.items[ii];const qty=wanted[woIndex+'_'+ii]||0;
+      if(qty<=0)continue;
+      const rid=await _getNextSerial('RCV-EXT');
       newReceives.push({
-        id:'RCV-EXT-'+Date.now()+'-'+ii,
+        id:rid,
         date,code:it.code||'EXT-ITEM',name:it.name,
         unit:it.unit||'',qty,
-        workorder:wo.woNum,serial:'EXT-'+reqId,
+        workorder:wo.woNum,serial:serialRef,
         ref:'طلب خارجي: '+r.company,
         user,notes:'استلام من طلب خارجي — أمر عمل: '+wo.woNum,
         warehouse:r.office||'',supplier:r.company
       });
     }
-  });
+    newReceives.forEach(rec=>DB.receives.push(rec));
+    _syncBalancesFromRecords(newReceives.map(x=>x.code));
 
-  if(!anyReceived){
-    toast('لم تُدخل أي كمية','error');
-    btn.disabled=false;btn.textContent='✅ تأكيد الاستلام وإدخال المخزون';
-    return;
-  }
-
-  // حدّث receivedData
-  r.receivedData=receivedData;
-
-  // حدّث status الكلي
-  const allWOs=r.workOrders||[];
-  const allTotalQty=allWOs.reduce((s,w)=>(w.items||[]).reduce((ss,it)=>ss+(it.qty||0),0)+s,0);
-  const allRecv=Object.values(receivedData).reduce((s,v)=>s+(v||0),0);
-  r.status=allRecv>=allTotalQty?'completed':'partial';
-
-  // أضف للـ receives
-  newReceives.forEach(rec=>DB.receives.push(rec));
-  _syncBalancesFromRecords(newReceives.map(r=>r.code));
-
-  const fbPromises=[];
-  if(firebaseDB && initialSyncCompleted){
-    newReceives.forEach(rec=>{
-      const fbKey=firebaseDB.ref('erpdata/receives').push().key;
-      rec._fbKey=fbKey;
-      const{_fbKey,...clean}=rec;
-      fbPromises.push(firebaseDB.ref('erpdata/receives/'+fbKey).set(clean));
-    });
-    if(r._fbKey){
-      fbPromises.push(firebaseDB.ref('erpdata/extRequests/'+r._fbKey).update({
-        receivedData,status:r.status
-      }));
+    const fbPromises=[];
+    if(firebaseDB && initialSyncCompleted){
+      newReceives.forEach(rec=>{
+        const fbKey=firebaseDB.ref('erpdata/receives').push().key;
+        rec._fbKey=fbKey;
+        const{_fbKey,...clean}=rec;
+        fbPromises.push(firebaseDB.ref('erpdata/receives/'+fbKey).set(clean));
+      });
     }
+    try{await Promise.all(fbPromises);}catch(e){console.warn(e);}
+    saveLocal();
+    toast('تم الاستلام وإدخال المواد للمخزون ✓');
+    document.querySelector('.modal-overlay[style*="10000"]')?.remove();
+    renderExtRequests();renderDashboard();
+    if(currentPage==='movements') renderMovements();
+  }catch(e){
+    console.error(e);toast('خطأ أثناء الاستلام: '+(e&&e.message||e),'error');
+    resetBtn();return;
   }
-  Promise.all(fbPromises)
-    .then(()=>{saveLocal();})
-    .catch(()=>{saveLocal();})
-    .finally(()=>{
-      toast('تم الاستلام وإدخال المواد للمخزون ✓');
-      document.querySelector('.modal-overlay[style*="10000"]')?.remove();
-      // 🔧 إصلاح: كانت loadDB() غير معرّفة (ReferenceError) — المقصود تحديث الواجهة
-      renderExtRequests();renderDashboard();
-      if(currentPage==='movements') renderMovements();
+  done();
+}
+
+// ══ أداة الأدمن: فحص وإصلاح الاستلام المكرر من الطلبات الخارجية ══
+// المبدأ: سندات الاستلام المسجّلة لكل مادة يجب ألا تزيد عن receivedData الخاص بالطلب.
+// أي زيادة = استلام مكرر. الأداة تعرض السندات المشتبه بها وتحذف فقط ما يوافق عليه الأدمن.
+function _extDupScan(){
+  const out=[];
+  const _extRecs=(DB.receives||[]).filter(x=>String(x.id||'').startsWith('RCV-EXT-'));
+  const toArr=x=>Array.isArray(x)?x:Object.values(x||{});
+  (DB.extRequests||[]).forEach(r=>{
+    const serials=['EXT-'+r.id,String(r.id)];
+    toArr(r.workOrders).forEach((wo,wi)=>{
+      toArr(wo.items).forEach((it,ii)=>{
+        const key=wi+'_'+ii;
+        const icode=it.code||'EXT-ITEM';
+        const recs=_extRecs.filter(x=>serials.includes(String(x.serial||'')) && String(x.workorder||'')===String(wo.woNum||'')
+          && x.code===icode && (icode!=='EXT-ITEM'||x.name===it.name));
+        if(recs.length<2) return;
+        const sum=recs.reduce((a,x)=>a+(parseFloat(x.qty)||0),0);
+        const recd=parseFloat((r.receivedData||{})[key])||0;
+        const excess=sum-recd;
+        if(excess<=1e-9) return;
+        // اقتراح الحذف: السندات المتطابقة (نفس التاريخ والكمية) غير الأول، بما لا يتجاوز الزيادة
+        const seen={};const suggest=new Set();let removed=0;
+        recs.forEach(x=>{
+          const sig=x.date+'|'+x.qty;
+          if(!seen[sig]){seen[sig]=1;return;}
+          const q=parseFloat(x.qty)||0;
+          if(removed+q<=excess+1e-9){suggest.add(x.id);removed+=q;}
+        });
+        out.push({r,wo,it,recs,sum,recd,excess,suggest});
+      });
     });
+  });
+  return out;
+}
+
+function openExtDupScan(){
+  if(!(currentUser&&currentUser.role==='admin')){toast('للأدمن فقط','error');return;}
+  const res=_extDupScan();
+  let body='';
+  if(!res.length){
+    body='<div style="padding:24px;text-align:center;color:var(--green-l)">✅ لا يوجد استلام مكرر. كل سندات الاستلام متطابقة مع أرقام الطلبات.</div>';
+  } else {
+    res.forEach(g=>{
+      body+=`<div style="border:1px solid var(--border2);border-radius:10px;padding:10px;margin-bottom:12px;background:var(--bg3)">
+        <div style="font-weight:700;margin-bottom:4px">${esc(g.r.company)} — أمر عمل ${esc(g.wo.woNum)||'—'} — ${esc(g.it.name)} ${g.it.code?'<small style="font-family:monospace;color:var(--text3)">('+esc(g.it.code)+')</small>':''}</div>
+        <div style="font-size:12px;color:var(--text2);margin-bottom:8px">المسجّل في الطلب: <b>${g.recd}</b> — مجموع سندات الاستلام: <b>${g.sum}</b> — الزيادة: <b style="color:var(--red-l)">${g.excess}</b> ${esc(g.it.unit)||''}</div>
+        <table style="width:100%;font-size:12px;border-collapse:collapse">
+        ${g.recs.map(x=>`<tr style="border-top:1px solid var(--border)">
+          <td style="padding:4px"><input type="checkbox" class="ext-dup-chk" data-id="${esc(x.id)}" ${g.suggest.has(x.id)?'checked':''}></td>
+          <td style="padding:4px;font-family:monospace">${esc(x.id)}</td>
+          <td style="padding:4px">${esc(x.date)}</td>
+          <td style="padding:4px">الكمية: <b>${esc(x.qty)}</b></td>
+          <td style="padding:4px;color:var(--text3)">${esc(x.user)||''}</td></tr>`).join('')}
+        </table></div>`;
+    });
+    body+='<div style="font-size:12px;color:var(--text3)">المعلَّم تلقائياً هو المقترح حذفه (نسخة مكررة). تأكد منه قبل الحذف. حذف السند يخصم كميته من المخزون تلقائياً.</div>';
+  }
+  const ov=document.createElement('div');
+  ov.className='modal-overlay show';ov.style.zIndex='10001';ov.id='ext-dup-overlay';
+  ov.innerHTML=`<div class="modal" style="width:680px;max-width:95vw;max-height:85vh;overflow-y:auto">
+    <div class="modal-header"><span class="modal-title">🔍 فحص الاستلام المكرر — الطلبات الخارجية</span>
+    <button class="modal-close" onclick="this.closest('.modal-overlay').remove()">×</button></div>
+    <div class="modal-body">${body}</div>
+    <div class="modal-footer">
+      ${res.length?'<button class="btn btn-danger" onclick="applyExtDupFix()">🗑 حذف السندات المحددة وتصحيح المخزون</button>':''}
+      <button class="btn" onclick="this.closest('.modal-overlay').remove()">إغلاق</button>
+    </div></div>`;
+  document.body.appendChild(ov);
+}
+
+async function applyExtDupFix(){
+  if(!(currentUser&&currentUser.role==='admin')){toast('للأدمن فقط','error');return;}
+  const ids=[...document.querySelectorAll('#ext-dup-overlay .ext-dup-chk:checked')].map(c=>c.dataset.id);
+  if(!ids.length){toast('لم تحدد أي سند','error');return;}
+  if(!confirm('سيتم حذف '+ids.length+' سند استلام مكرر وخصم كمياتها من المخزون. متابعة؟'))return;
+  return requireDeletePIN(()=>_applyExtDupFixCore(ids));
+}
+async function _applyExtDupFixCore(ids){
+  const set=new Set(ids);
+  const gone=(DB.receives||[]).filter(x=>set.has(x.id)&&String(x.id).startsWith('RCV-EXT-'));
+  if(!gone.length){toast('لا سندات للحذف','error');return;}
+  const copies=gone.map(x=>({...x}));
+  DB.receives=DB.receives.filter(x=>!gone.includes(x));
+  saveLocal();
+  try{_writeAuditLog('delete',copies.map(x=>({...x,wo:x.workorder})));}catch(e){}
+  _syncBalancesFromRecords([...new Set(copies.map(x=>x.code))]);
+  if(firebaseDB&&initialSyncCompleted){
+    let needMigrate=false;
+    for(const x of copies){
+      if(x._fbKey){try{await firebaseDB.ref('erpdata/receives/'+x._fbKey).remove();}catch(e){console.warn(e);}}
+      else needMigrate=true;
+    }
+    if(needMigrate)_migrateReceivesToFirebase();
+  }
+  document.getElementById('ext-dup-overlay')?.remove();
+  renderExtRequests();renderDashboard();
+  if(currentPage==='movements')renderMovements();
+  toast('تم حذف '+copies.length+' سند مكرر وتصحيح المخزون ✓');
+}
+
+// ══ أداة الأدمن: فحص سلامة المخزون الشامل (قراءة فقط ما عدا مزامنة الأرصدة) ══
+async function openInvAudit(){
+  if(!(currentUser&&currentUser.role==='admin')){toast('للأدمن فقط','error');return;}
+  const ov=document.createElement('div');
+  ov.className='modal-overlay show';ov.style.zIndex='10001';ov.id='inv-audit-overlay';
+  ov.innerHTML='<div class="modal" style="width:760px;max-width:95vw;max-height:88vh;overflow-y:auto"><div class="modal-header"><span class="modal-title">🧮 فحص سلامة المخزون</span><button class="modal-close" onclick="this.closest(\'.modal-overlay\').remove()">×</button></div><div class="modal-body" id="inv-audit-body" style="padding:14px">...جاري الفحص</div><div class="modal-footer" id="inv-audit-foot"><button class="btn" onclick="this.closest(\'.modal-overlay\').remove()">إغلاق</button></div></div>';
+  document.body.appendChild(ov);
+  const body=document.getElementById('inv-audit-body');
+  const sec=(title,n,html)=>`<div style="border:1px solid var(--border2);border-radius:10px;padding:10px;margin-bottom:12px;background:var(--bg3)"><div style="font-weight:700;margin-bottom:6px;color:${n?'var(--amber-l)':'var(--green-l)'}">${n?'⚠️':'✅'} ${title} (${n})</div>${html}</div>`;
+  const tbl=(head,rows)=>`<table style="width:100%;font-size:12px;border-collapse:collapse"><tr style="color:var(--text3)">${head.map(h=>'<th style="text-align:right;padding:3px">'+h+'</th>').join('')}</tr>${rows.map(r=>'<tr style="border-top:1px solid var(--border)">'+r.map(c=>'<td style="padding:3px">'+c+'</td>').join('')+'</tr>').join('')}</table>`;
+  const more=(a,n)=>a.length>n?`<div style="font-size:11px;color:var(--text3);margin-top:4px">...و ${a.length-n} آخرين</div>`:'';
+  try{
+    const items=DB.items||[];
+    const codes=new Set(items.map(i=>i.code));
+    // ⚡ حساب الأرصدة بمرور واحد على السندات (بدل getStock لكل مادة = بطيء مع آلاف السندات)
+    const _bal={};
+    items.forEach(it=>{_bal[it.code]=it.opening||0;});
+    const _acc=(arr,sg)=>(arr||[]).forEach(r=>{if(r.code in _bal)_bal[r.code]+=sg*(Number(r.qty)||0);});
+    _acc(DB.receives,1);_acc(DB.returnDispatches,1);_acc(DB.dispatches,-1);_acc(DB.returnReceives,-1);
+    const _calc=code=>_bal[code];
+    await new Promise(r=>setTimeout(r,30));
+    // 1) الأرصدة على Firebase مقابل المحسوبة من السجلات
+    let fbBal=null;
+    if(firebaseDB&&initialSyncCompleted){try{const sn=await firebaseDB.ref('balances').get();fbBal=sn.exists()?sn.val():{};}catch(e){}}
+    const mism=[];
+    if(fbBal){items.forEach(it=>{
+      const calc=_calc(it.code);
+      const raw=fbBal[_safeKey(it.code)];
+      const fb=(raw===undefined||raw===null)?null:Number(raw);
+      if(fb===null?calc!==0:Math.abs(fb-calc)>1e-9)mism.push({it,calc,fb});
+    });}
+    // 2) أرصدة سالبة
+    const neg=items.filter(it=>_calc(it.code)<0).map(it=>({it,b:_calc(it.code)}));
+    // 3) سندات بكود غير موجود في الكتالوج
+    const orphan=[];
+    [['إدخال',DB.receives],['صرف',DB.dispatches],['مرتجع إدخال',DB.returnReceives],['مرتجع صرف',DB.returnDispatches]].forEach(([t,arr])=>(arr||[]).forEach(r=>{if(!codes.has(r.code))orphan.push({t,r});}));
+    // 4) أرقام سندات مكررة داخل نفس النوع
+    const dupId=[];
+    [['إدخال',DB.receives],['صرف',DB.dispatches],['مرتجع إدخال',DB.returnReceives],['مرتجع صرف',DB.returnDispatches]].forEach(([t,arr])=>{const c={};(arr||[]).forEach(r=>{if(r.id)c[r.id]=(c[r.id]||0)+1;});Object.entries(c).forEach(([id,n])=>{if(n>1)dupId.push({t,id,n});});});
+    // 5) سندات متطابقة تماماً بأرقام مختلفة (مشتبه تكرار)
+    const sus=[];
+    [['إدخال',DB.receives],['صرف',DB.dispatches],['مرتجع إدخال',DB.returnReceives],['مرتجع صرف',DB.returnDispatches]].forEach(([t,arr])=>{
+      const g={};(arr||[]).forEach(r=>{const k=[r.code,r.qty,r.date,r.workorder||'',r.serial||'',r.user||'',r.dept||r.supplier||''].join('|');(g[k]=g[k]||[]).push(r);});
+      Object.values(g).forEach(a=>{if(a.length>1)sus.push({t,a});});
+    });
+    let h=`<div style="font-size:12px;color:var(--text2);margin-bottom:10px">الفحص للقراءة فقط، ولا يغيّر أي سند. الأرصدة المعتمدة دائماً هي المحسوبة من السندات.</div>`;
+    h+=sec('أرصدة Firebase مختلفة عن المحسوبة من السندات',fbBal?mism.length:0,fbBal?(mism.length?tbl(['المادة','المحسوب','على Firebase'],mism.slice(0,40).map(m=>[esc(m.it.name)+' <small style="font-family:monospace;color:var(--text3)">'+esc(m.it.code)+'</small>',m.calc,m.fb===null?'—':m.fb]))+more(mism,40):'<div style="font-size:12px">كل الأرصدة متطابقة.</div>'):'<div style="font-size:12px">غير متاح (لا يوجد اتصال بـ Firebase).</div>');
+    h+=sec('مواد رصيدها سالب',neg.length,neg.length?tbl(['المادة','الرصيد'],neg.slice(0,40).map(m=>[esc(m.it.name)+' <small style="font-family:monospace;color:var(--text3)">'+esc(m.it.code)+'</small>',m.b]))+more(neg,40)+'<div style="font-size:11px;color:var(--text3);margin-top:4px">الرصيد السالب غالباً يعني استلام ناقص أو صرف/استلام مكرر.</div>':'');
+    h+=sec('سندات مشتبه تكرارها (نفس المادة والكمية والتاريخ وأمر العمل والمستخدم)',sus.length,sus.length?tbl(['النوع','المادة','الكمية','التاريخ','الأرقام'],sus.slice(0,40).map(x=>[x.t,esc(x.a[0].name||x.a[0].code),x.a[0].qty,esc(x.a[0].date),x.a.map(r=>esc(r.id)).join(' ، ')]))+more(sus,40)+'<div style="font-size:11px;color:var(--text3);margin-top:4px">قد تكون عمليات صحيحة متطابقة. راجعها من صفحة الحركات قبل أي حذف.</div>':'');
+    h+=sec('سندات بأرقام مكررة',dupId.length,dupId.length?tbl(['النوع','الرقم','عدد المرات'],dupId.slice(0,40).map(x=>[x.t,esc(x.id),x.n]))+more(dupId,40):'');
+    h+=sec('سندات بكود مادة غير موجود في الكتالوج',orphan.length,orphan.length?tbl(['النوع','الرقم','الكود','الكمية'],orphan.slice(0,40).map(x=>[x.t,esc(x.r.id),esc(x.r.code),x.r.qty]))+more(orphan,40):'');
+    body.innerHTML=h;
+    if(mism.length){
+      document.getElementById('inv-audit-foot').insertAdjacentHTML('afterbegin','<button class="btn btn-primary" id="inv-sync-btn">🔄 مزامنة أرصدة Firebase مع السندات ('+mism.length+')</button>');
+      document.getElementById('inv-sync-btn').onclick=async function(){
+        if(!confirm('سيتم تعديل أرصدة '+mism.length+' مادة على Firebase لتطابق السندات. متابعة؟'))return;
+        this.disabled=true;
+        await Promise.all(mism.map(m=>firebaseDB.ref('balances/'+_safeKey(m.it.code)).set(m.calc).catch(()=>{})));
+        toast('تمت مزامنة '+mism.length+' رصيد ✓');
+        document.getElementById('inv-audit-overlay')?.remove();
+      };
+    }
+  }catch(e){console.error(e);body.innerHTML='<div style="color:var(--red-l)">تعذّر الفحص: '+esc(e&&e.message||e)+'</div>';}
 }
 
 function previewExtRequestPDF() {
@@ -12679,9 +12942,8 @@ function initWorkOrderPage() {
 }
 
 function _updateWoOpNum() {
-  const n = (DB.workOrders||[]).length + 1;
   const el = document.getElementById('wo-op-num');
-  if(el) el.textContent = 'WO-' + String(n).padStart(4,'0');
+  if(el) el.textContent = _nextWoId();
 }
 
 function addItemToWoList() {
@@ -12758,8 +13020,7 @@ function saveWorkOrder() {
     return;
   }
 
-  const n  = (DB.workOrders||[]).length + 1;
-  const id = 'WO-' + String(n).padStart(4,'0');
+  const id = _nextWoId();
   const wo = { id, workorder:woNum, desc, date,
     items: JSON.parse(JSON.stringify(_woItems)),
     createdBy: currentUser ? (currentUser.fullname || currentUser.username) : '—',
@@ -12847,36 +13108,157 @@ function _resolveUserName(name){
   const u = (DB.users||[]).find(x=>x.username===name);
   return u ? (u.fullname||name) : name;
 }
+// ── معرّف فريد لأمر العمل (يتفادى التكرار بعد الحذف) ──
+function _nextWoId(){
+  let mx = 0;
+  (DB.workOrders||[]).forEach(w=>{ const m=/^WO-(\d+)$/.exec(w.id||''); if(m) mx=Math.max(mx, parseInt(m[1],10)); });
+  return 'WO-' + String(mx+1).padStart(4,'0');
+}
+
+// ── خريطة صافي المصروف لكل (أمر عمل || كود) = صرف − إرجاع صرف ──
+function _woOutMap(){
+  const norm = v => String(v==null?'':v).trim();
+  const m = {};
+  (DB.dispatches||[]).forEach(d=>{ const k=norm(d.workorder)+'||'+d.code; m[k]=(m[k]||0)+(Number(d.qty)||0); });
+  (DB.returnDispatches||[]).forEach(d=>{ const k=norm(d.workorder)+'||'+d.code; m[k]=(m[k]||0)-(Number(d.qty)||0); });
+  return m;
+}
+// ── تجميع مواد أمر العمل حسب الكود + حساب الإنجاز ──
+function _woCalc(wo, outMap){
+  const norm = v => String(v==null?'':v).trim();
+  const g = {};
+  (wo.items||[]).forEach(it=>{
+    if(!g[it.code]) g[it.code] = {code:it.code, name:it.name, unit:it.unit||'', qty:0, notes:[]};
+    g[it.code].qty += Number(it.qty)||0;
+    if(it.note) g[it.code].notes.push(it.note);
+  });
+  const rows = Object.values(g);
+  let planned=0, done=0, over=0;
+  rows.forEach(r=>{
+    r.out = Math.max(0, outMap[norm(wo.workorder)+'||'+r.code]||0);
+    r.remain = r.qty - r.out;
+    planned += r.qty; done += Math.min(r.out, r.qty); if(r.out > r.qty) over++;
+  });
+  const pct = planned>0 ? Math.round(done/planned*100) : 0;
+  const status = over>0 ? 'over' : (planned>0 && done>=planned) ? 'done' : done>0 ? 'progress' : 'new';
+  return {rows, planned, done, pct, over, status};
+}
+const _WO_ST = {
+  new:      {label:'لم يبدأ', color:'var(--text3)', badge:'badge-blue'},
+  progress: {label:'جاري',    color:'var(--amber-l)', badge:'badge-amber'},
+  done:     {label:'مكتمل',   color:'var(--green-l)', badge:'badge-green'},
+  over:     {label:'تجاوز',   color:'var(--red-l)',   badge:'badge-red'}
+};
+let _woStatus = '';
+let _woDebT = null;
+function _woDebounced(){ clearTimeout(_woDebT); _woDebT = setTimeout(()=>{ _woPage=1; renderWorkOrdersTable(); }, 250); }
+function _woSetStatus(s){ _woStatus = (_woStatus===s ? '' : s); _woPage=1; renderWorkOrdersTable(); }
+function _woGo(p){
+  _woPage = p; renderWorkOrdersTable();
+  const tb = document.getElementById('wo-tbody');
+  const w = tb && tb.closest('.table-wrap'); if(w) w.scrollIntoView({behavior:'smooth', block:'start'});
+}
+
 function renderWorkOrdersTable() {
-  const tb=document.getElementById('wo-tbody'); if(!tb) return;
-  const s=(document.getElementById('wo-search')||{}).value||'';
-  const dateF=(document.getElementById('wo-date-filter')||{}).value||'';
-  const list=(DB.workOrders||[]).filter(wo=>
-    (!s||(wo.workorder||'').includes(s)||(wo.desc||'').includes(s)) &&
-    (!dateF||(wo.date||'')===dateF)
-  );
-  const pp=20, pages=Math.max(1,Math.ceil(list.length/pp));
-  if(_woPage>pages) _woPage=1;
-  const sl=list.slice((_woPage-1)*pp,_woPage*pp);
-  const inf=document.getElementById('wo-page-info'); if(inf) inf.textContent=list.length+' سجل';
-  const bts=document.getElementById('wo-page-controls');
-  if(bts){ let b=''; for(let p=1;p<=pages;p++) b+='<button class="page-btn'+(p===_woPage?' active':'')+'" onclick="_woPage='+p+';renderWorkOrdersTable()">'+p+'</button>'; bts.innerHTML=b; }
-  if(!sl.length){ tb.innerHTML='<tr><td colspan="6" style="text-align:center;color:var(--text3);padding:20px">لا توجد أوامر عمل</td></tr>'; return; }
-  tb.innerHTML=sl.map(wo=>
-    '<tr><td><strong style="color:var(--blue-l)">'+wo.workorder+'</strong></td><td>'+(wo.desc||'—')+'</td><td>'+(wo.date||'—')+'</td><td><span class="badge badge-blue">'+((wo.items||[]).length)+' مادة</span></td><td style="font-size:12px;color:var(--text3)">'+esc(_resolveUserName(wo.createdBy))+'</td><td><button class="btn btn-sm" onclick="viewWorkOrder(\''+wo.id+'\')">👁 عرض</button> <button class="btn btn-sm" onclick="editWorkOrder(\''+wo.id+'\')" style="color:var(--blue-l);border-color:var(--blue)">✏ تعديل</button> <button class="btn btn-danger btn-sm" onclick="deleteWorkOrder(\''+wo.id+'\')">🗑</button></td></tr>'
-  ).join('');
+  const tb = document.getElementById('wo-tbody'); if(!tb) return;
+  const q = ((document.getElementById('wo-search')||{}).value||'').trim().toLowerCase();
+  const dateF = (document.getElementById('wo-date-filter')||{}).value||'';
+  const sortBy = (document.getElementById('wo-sort')||{}).value||'newest';
+  const pp = parseInt((document.getElementById('wo-pp')||{}).value)||20;
+  const outMap = _woOutMap();
+  const all = (DB.workOrders||[]).map((wo,idx)=>({wo, idx, c:_woCalc(wo,outMap)}));
+
+  // 1) بحث + تاريخ
+  let base = all.filter(r=>{
+    const wo = r.wo;
+    if(dateF && (wo.date||'')!==dateF) return false;
+    if(!q) return true;
+    if(String(wo.workorder||'').toLowerCase().includes(q) || String(wo.desc||'').toLowerCase().includes(q) || String(wo.id||'').toLowerCase().includes(q)) return true;
+    if(String(_resolveUserName(wo.createdBy)).toLowerCase().includes(q)) return true;
+    return (wo.items||[]).some(it=>String(it.code||'').toLowerCase().includes(q) || String(it.name||'').toLowerCase().includes(q));
+  });
+
+  // 2) أعداد الحالات (على نتيجة البحث قبل فلتر الحالة)
+  const cnt = {new:0, progress:0, done:0, over:0};
+  base.forEach(r=>cnt[r.c.status]++);
+  const chips = document.getElementById('wo-chips');
+  if(chips){
+    chips.innerHTML = '<button class="wo-chip'+(!_woStatus?' active':'')+'" onclick="_woSetStatus(\'\')"><span class="n">'+base.length+'</span><span class="l">الكل</span></button>'
+      + ['new','progress','done','over'].map(k=>'<button class="wo-chip'+(_woStatus===k?' active':'')+'" onclick="_woSetStatus(\''+k+'\')"><span class="n" style="color:'+_WO_ST[k].color+'">'+cnt[k]+'</span><span class="l">'+_WO_ST[k].label+'</span></button>').join('');
+  }
+  let list = _woStatus ? base.filter(r=>r.c.status===_woStatus) : base;
+
+  // 3) ملخص
+  const totPlanned = list.reduce((s,r)=>s+r.c.planned,0), totDone = list.reduce((s,r)=>s+r.c.done,0);
+  const totPct = totPlanned>0 ? Math.round(totDone/totPlanned*100) : 0;
+  const sum = document.getElementById('wo-sum');
+  if(sum) sum.innerHTML =
+    '<div><div class="l">أوامر العمل</div><div class="v" style="color:var(--blue-l)">'+list.length.toLocaleString()+'</div></div>'
+    +'<div><div class="l">إجمالي الكمية المخططة</div><div class="v">'+totPlanned.toLocaleString()+'</div></div>'
+    +'<div><div class="l">المنفَّذ (المصروف من المخطط)</div><div class="v" style="color:var(--green-l)">'+totDone.toLocaleString()+'</div></div>'
+    +'<div><div class="l">المتبقي</div><div class="v" style="color:var(--amber-l)">'+Math.max(0,totPlanned-totDone).toLocaleString()+'</div></div>'
+    +'<div><div class="l">نسبة الإنجاز</div><div class="v">'+totPct+'%</div></div>';
+
+  // 4) ترتيب
+  const num = r => parseFloat(r.wo.workorder)||0;
+  const cmp = {
+    'newest':   (a,b)=>String(b.wo.date||'').localeCompare(String(a.wo.date||'')) || a.idx-b.idx,
+    'oldest':   (a,b)=>String(a.wo.date||'').localeCompare(String(b.wo.date||'')) || b.idx-a.idx,
+    'pct-asc':  (a,b)=>a.c.pct-b.c.pct || b.c.planned-a.c.planned,
+    'pct-desc': (a,b)=>b.c.pct-a.c.pct || b.c.planned-a.c.planned,
+    'qty-desc': (a,b)=>b.c.planned-a.c.planned,
+    'wo-asc':   (a,b)=>num(a)-num(b),
+    'wo-desc':  (a,b)=>num(b)-num(a)
+  }[sortBy];
+  list = list.slice().sort(cmp);
+
+  // 5) ترقيم
+  const pages = Math.max(1, Math.ceil(list.length/pp));
+  if(_woPage>pages) _woPage = pages;
+  if(_woPage<1) _woPage = 1;
+  const from = (_woPage-1)*pp, sl = list.slice(from, _woPage*pp);
+  const inf = document.getElementById('wo-page-info');
+  if(inf) inf.textContent = list.length ? ('عرض '+(from+1)+'–'+(from+sl.length)+' من '+list.length.toLocaleString()+' سجل') : '0 سجل';
+  const bts = document.getElementById('wo-page-controls');
+  if(bts) bts.innerHTML = _pagerHTML(_woPage, pages, '_woGo');
+
+  if(!sl.length){ tb.innerHTML='<tr><td colspan="8" style="text-align:center;color:var(--text3);padding:20px">لا توجد أوامر عمل</td></tr>'; return; }
+  tb.innerHTML = sl.map(r=>{
+    const wo=r.wo, c=r.c, st=_WO_ST[c.status];
+    const barColor = c.status==='over' ? 'var(--red)' : c.status==='done' ? 'var(--green)' : c.status==='progress' ? 'var(--amber)' : 'var(--bg4)';
+    return '<tr>'
+      +'<td><strong style="color:var(--blue-l)">'+esc(wo.workorder)+'</strong></td>'
+      +'<td>'+esc(wo.desc||'—')+'</td>'
+      +'<td>'+esc(wo.date||'—')+'</td>'
+      +'<td><span class="badge badge-blue">'+((wo.items||[]).length)+' مادة</span></td>'
+      +'<td><strong>'+c.planned.toLocaleString()+'</strong></td>'
+      +'<td><div class="wo-prog"><div class="wo-prog-bar"><i style="width:'+Math.min(100,c.pct)+'%;background:'+barColor+'"></i></div>'
+        +'<span class="wo-prog-pct" style="color:'+st.color+'">'+c.pct+'%</span>'
+        +'<span class="badge '+st.badge+'" style="font-size:10px">'+st.label+(c.status==='over'?' ('+c.over+')':'')+'</span></div></td>'
+      +'<td style="font-size:12px;color:var(--text3)">'+esc(_resolveUserName(wo.createdBy))+'</td>'
+      +'<td style="white-space:nowrap"><button class="btn btn-sm" onclick="viewWorkOrder(\''+wo.id+'\')">👁 عرض</button> '
+      +'<button class="btn btn-sm" onclick="editWorkOrder(\''+wo.id+'\')" style="color:var(--blue-l);border-color:var(--blue)">✏ تعديل</button> '
+      +'<button class="btn btn-danger btn-sm" onclick="deleteWorkOrder(\''+wo.id+'\')">🗑</button></td></tr>';
+  }).join('');
 }
 
 function viewWorkOrder(id) {
   const wo=(DB.workOrders||[]).find(w=>w.id===id); if(!wo) return;
   _viewingWoId = id;
-  const rows=(wo.items||[]).map((it,i)=>
-    '<tr><td>'+(i+1)+'</td><td><span class="code-chip">'+it.code+'</span></td><td>'+it.name+'</td><td>'+(it.unit||'—')+'</td><td><strong>'+it.qty+'</strong></td><td style="font-size:12px;color:var(--text3)">'+(it.note||'—')+'</td></tr>'
-  ).join('');
+  const c = _woCalc(wo, _woOutMap()), st = _WO_ST[c.status];
+  const rows = c.rows.map((it,i)=>{
+    const rc = it.remain<0 ? 'var(--red-l)' : it.remain===0 ? 'var(--green-l)' : 'var(--amber-l)';
+    return '<tr><td>'+(i+1)+'</td><td><span class="code-chip">'+esc(it.code)+'</span></td><td>'+esc(it.name)+'</td><td>'+esc(it.unit||'—')+'</td>'
+      +'<td><strong>'+it.qty.toLocaleString()+'</strong></td>'
+      +'<td style="color:var(--green-l)">'+it.out.toLocaleString()+'</td>'
+      +'<td style="color:'+rc+';font-weight:700">'+it.remain.toLocaleString()+'</td>'
+      +'<td style="font-size:12px;color:var(--text3)">'+esc(it.notes.join(', ')||'—')+'</td></tr>';
+  }).join('');
   const m=document.getElementById('wo-view-modal'); if(!m) return;
   document.getElementById('wo-view-title').textContent='أمر العمل: '+wo.workorder+(wo.desc?' — '+wo.desc:'');
   document.getElementById('wo-view-tbody').innerHTML=rows;
-  document.getElementById('wo-view-date').textContent='التاريخ: '+(wo.date||'—')+'  |  المستخدم: '+_resolveUserName(wo.createdBy);
+  document.getElementById('wo-view-date').innerHTML='التاريخ: '+esc(wo.date||'—')+' &nbsp;|&nbsp; المستخدم: '+esc(_resolveUserName(wo.createdBy))
+    +' &nbsp;|&nbsp; الإنجاز: <strong style="color:'+st.color+'">'+c.pct+'% — '+st.label+'</strong>';
   m.classList.add('show');
 }
 
@@ -13530,7 +13912,7 @@ function _hideDesignerFooter(){
 
 <!-- ══ WORK ORDER VIEW MODAL ══ -->
 <div class="modal-overlay" id="wo-view-modal">
-  <div class="modal" style="width:700px">
+  <div class="modal" style="width:900px;max-width:96vw">
     <div class="modal-header">
       <span class="modal-title" id="wo-view-title">تفاصيل أمر العمل</span>
       <button class="modal-close" onclick="document.getElementById('wo-view-modal').classList.remove('show')">✕</button>
@@ -13539,7 +13921,7 @@ function _hideDesignerFooter(){
       <div style="font-size:12px;color:var(--text3);margin-bottom:12px" id="wo-view-date"></div>
       <div style="overflow-x:auto">
         <table>
-          <thead><tr><th>#</th><th>الكود</th><th>المادة</th><th>الوحدة</th><th>الكمية</th><th>ملاحظات</th></tr></thead>
+          <thead><tr><th>#</th><th>الكود</th><th>المادة</th><th>الوحدة</th><th>المخطط</th><th>المصروف (صافي)</th><th>المتبقي</th><th>ملاحظات</th></tr></thead>
           <tbody id="wo-view-tbody"></tbody>
         </table>
       </div>
